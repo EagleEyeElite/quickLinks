@@ -63,8 +63,9 @@ func TestParkedPathIs404AndLogged(t *testing.T) {
 		t.Fatalf("seed parked row: %v", err)
 	}
 	var buf bytes.Buffer
+	prev := log.Writer()
 	log.SetOutput(&buf)
-	defer log.SetOutput(nil)
+	defer log.SetOutput(prev)
 
 	rr := httptest.NewRecorder()
 	redirectHandler(rr, httptest.NewRequest(http.MethodGet, "/"+parkedPath, nil))
@@ -111,8 +112,9 @@ func TestOverlongPathIs404(t *testing.T) {
 func TestClickLoggedToStdout(t *testing.T) {
 	seed(t)
 	var buf bytes.Buffer
+	prev := log.Writer()
 	log.SetOutput(&buf)
-	defer log.SetOutput(nil)
+	defer log.SetOutput(prev)
 
 	redirectHandler(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/"+secretPath, nil))
 

@@ -78,7 +78,11 @@ postgres:
   # container's ephemeral layer, and every link silently disappears on the next
   # pod restart. Nothing errors. Going back to 17 or lower means reverting
   # dataMountPath to /var/lib/postgresql/data in the same change.
-  image: postgres:18
+  # Pinned to the minor release: with imagePullPolicy IfNotPresent a bare
+  # `postgres:18` stays on whatever patch the node pulled first (it sat on 18.6
+  # until 2026-12-08). Bump the minor here to roll out patch releases.
+  # Staying on 18 (supported until 2030); 19 needs a dump/restore.
+  image: postgres:18.7
   dataMountPath: /var/lib/postgresql
   resources:
     requests: { cpu: 20m, memory: 64Mi }
@@ -155,7 +159,7 @@ pgadmin:
   # remove the `fail`. To retire it instead: delete the template, the PVC,
   # the Secret and the Authelia client.
   enabled: false
-  image: dpage/pgadmin4:8
+  image: dpage/pgadmin4:9.19
   host: pgadmin.gated.conrad-klaus.de
   tlsSecret: pgadmin-tls
   # Tailscale-only — pgAdmin must never be reachable from the public internet.

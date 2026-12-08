@@ -16,7 +16,11 @@ services:
       - production
 
   db:
-    image: postgres:13
+    # Same major as the cluster (chart/values.yaml). A volume left over from
+    # the old postgres:13 setup will not start with 18: remove it
+    # (`docker volume rm quicklinks_quick-links-db`) and let init_db.sql seed
+    # a fresh one.
+    image: postgres:18.7
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
@@ -25,7 +29,7 @@ services:
     ports:
       - ${POSTGRES_DB_PORT}:5432
     volumes:
-      - quick-links-db:/var/lib/postgresql/data
+      - quick-links-db:/var/lib/postgresql
       - ./db/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
     profiles:
       - production
@@ -33,7 +37,7 @@ services:
       - debugging
 
   pgadmin:
-    image: dpage/pgadmin4:8
+    image: dpage/pgadmin4:9.19
     environment:
       - ENVIRONMENT=${ENVIRONMENT}
       - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}

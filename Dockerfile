@@ -4,13 +4,14 @@
 # CVE-2026-33811, CVE-2026-32281) — the scratch image has no OS packages, so
 # every CVE here comes from the Go stdlib compiled in; bumping the toolchain
 # recompiles against the patched stdlib.
+# 2026-12-08: 1.26 -> 1.27 (current release).
 #
 # --platform=$BUILDPLATFORM pins the builder to the machine doing the build
 # (e.g. amd64 CI/laptop) and we cross-compile to $TARGETARCH below. Because the
 # binary is pure-Go (CGO_ENABLED=0), Go cross-compiles natively — no QEMU
 # emulation needed to target the arm64 Raspberry Pi. TARGETOS/TARGETARCH are
 # provided automatically by BuildKit from --platform.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
