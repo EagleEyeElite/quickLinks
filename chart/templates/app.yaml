@@ -23,6 +23,11 @@ spec:
       # without this it runs as uid 0. It needs no privileges (port 8080,
       # stdout logging, DB over the network) — run it as nobody so the
       # namespace can enforce the `restricted` Pod Security Standard.
+      {{- with .Values.app.runtimeClassName }}
+      # gVisor (personal-infrastructure node-zones.ts): the app faces the
+      # internet, so a kernel bug in reach of it is not the VM's kernel.
+      runtimeClassName: {{ . }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
@@ -40,6 +45,16 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Without a probe the pod took traffic the moment it started, before
+          # the app listened and before the node's network policy let Traefik
+          # in: every request then got a 502 (seen with gVisor, 2026-12-28,
+          # whose pods start faster). TCP, since every path is a link lookup
+          # and "/" is counted as a click.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
           env:
             - name: POSTGRES_HOST
               value: db
@@ -94,7 +109,7 @@ metadata:
 spec:
   parentRefs:
     - name: public
-      namespace: kube-system
+      namespace: gateway
   hostnames:
     {{- toYaml .Values.hosts | nindent 4 }}
   rules:

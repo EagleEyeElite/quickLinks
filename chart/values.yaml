@@ -41,6 +41,8 @@ app:
     repository: registry.k8s.gated.conrad-klaus.de/quick-links
     tag: latest
     pullPolicy: Always
+  # The node's gVisor runtime (empty: runc).
+  runtimeClassName: gvisor
   resources:
     requests: { cpu: 10m, memory: 16Mi }
     limits: { memory: 64Mi }
