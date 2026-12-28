@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -214,6 +215,31 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	fmt.Println("Server starting on port 8080...")
+	// Health on its own port, for the kubelet's readiness probe only: the
+	// Service and the public routes carry 8080 alone, so the internet never
+	// reaches it, and "/" on 8080 stays a pure link lookup (every path there
+	// is counted as a click). Ready means the database answers: without it
+	// every lookup would be a 500, and an unready pod gets a clean 503 from
+	// Traefik instead while a new pod waits for its database.
+	health := http.NewServeMux()
+	health.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			http.Error(w, "database unreachable", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintln(w, "ok")
+	})
+	healthSrv := &http.Server{
+		Addr:              ":8081",
+		Handler:           health,
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       2 * time.Second,
+		WriteTimeout:      5 * time.Second,
+	}
+	go func() { log.Fatal(healthSrv.ListenAndServe()) }()
+
+	fmt.Println("Server starting on port 8080 (health on 8081)...")
 	log.Fatal(srv.ListenAndServe())
 }
