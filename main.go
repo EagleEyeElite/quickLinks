@@ -53,10 +53,18 @@ func init() {
 		log.Fatal(err)
 	}
 
-	// Check the database connection.
-	err = db.Ping()
-	if err != nil {
-		log.Fatal(err)
+	// Check the database connection, for up to 30 s: a new pod can start
+	// before the node lets it reach the database (kube-router applies the
+	// network policy for a new pod a moment after it starts: "connection
+	// refused"), and before, it exited and was restarted.
+	for i := 1; ; i++ {
+		if err = db.Ping(); err == nil {
+			break
+		}
+		if i == 30 {
+			log.Fatal(err)
+		}
+		time.Sleep(time.Second)
 	}
 }
 
