@@ -41,7 +41,8 @@ app:
   # the website ID per host (goto. and qr. share one: the hostname tells
   # them apart in the dashboard); unset = off.
   umami:
-    url: http://umami.umami.svc.cluster.local:3000/api/send
+    # Through Umami's collector, which passes POST /api/send only.
+    url: http://umami-collect.umami.svc.cluster.local:8080/api/send
     websites: goto.conrad-klaus.de=1ad1da95-a191-475c-8203-53cece8a9265,qr.conrad-klaus.de=1ad1da95-a191-475c-8203-53cece8a9265
   image:
     repository: registry.k8s.gated.conrad-klaus.de/quick-links
