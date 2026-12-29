@@ -95,6 +95,9 @@ type clickEvent struct {
 	Country     string    `json:"country,omitempty"`
 	UserAgent   string    `json:"user_agent,omitempty"`
 	Referrer    string    `json:"referrer,omitempty"`
+	// The owner's own browser (cookie umami_self=1, set by /_v/me on this
+	// host, personal-infrastructure platform/umami.ts): logged, not reported.
+	Self bool `json:"self,omitempty"`
 	// Not logged; for the Umami report only.
 	Host     string `json:"-"`
 	Language string `json:"-"`
@@ -113,6 +116,7 @@ func newEvent(r *http.Request, path string) *clickEvent {
 		UserAgent: r.UserAgent(),
 		Referrer:  r.Referer(),
 		Host:      r.Host,
+		Self:      isSelf(r),
 		Language:  strings.SplitN(strings.SplitN(r.Header.Get("Accept-Language"), ",", 2)[0], ";", 2)[0],
 	}
 }
@@ -157,9 +161,15 @@ func parseWebsites(s string) map[string]string {
 	return m
 }
 
+// isSelf: the request carries the owner's opt-out cookie.
+func isSelf(r *http.Request) bool {
+	c, err := r.Cookie("umami_self")
+	return err == nil && c.Value == "1"
+}
+
 func reportToUmami(ev *clickEvent) {
 	website := umamiWebsites[ev.Host]
-	if umamiURL == "" || website == "" || ev.Outcome != "hit" {
+	if umamiURL == "" || website == "" || ev.Outcome != "hit" || ev.Self {
 		return
 	}
 	label := ev.Label

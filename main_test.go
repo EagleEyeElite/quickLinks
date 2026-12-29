@@ -148,3 +148,19 @@ func TestInsertEventPersists(t *testing.T) {
 		t.Fatalf("row mismatch: outcome=%s path=%s redirect_url=%s ip=%s country=%s", outcome, path, redirectURL, ip, country)
 	}
 }
+
+func TestSelfCookie(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/x", nil)
+	if newEvent(r, "/x").Self {
+		t.Fatal("no cookie: not self")
+	}
+	r.AddCookie(&http.Cookie{Name: "umami_self", Value: "1"})
+	if !newEvent(r, "/x").Self {
+		t.Fatal("cookie umami_self=1: self")
+	}
+	r2 := httptest.NewRequest(http.MethodGet, "/x", nil)
+	r2.AddCookie(&http.Cookie{Name: "umami_self", Value: "0"})
+	if newEvent(r2, "/x").Self {
+		t.Fatal("cookie umami_self=0: not self")
+	}
+}
