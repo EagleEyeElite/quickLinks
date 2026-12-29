@@ -95,12 +95,14 @@ type clickEvent struct {
 	Country     string    `json:"country,omitempty"`
 	UserAgent   string    `json:"user_agent,omitempty"`
 	Referrer    string    `json:"referrer,omitempty"`
-	// The owner's own browser (cookie umami_self=1, set by /_v/me on this
-	// host, personal-infrastructure platform/umami.ts): logged, not reported.
+	// The owner's own browser (isSelf): logged, and reported to Umami with
+	// tag meTag and distinct ID meID, so its dashboard filters it out.
 	Self bool `json:"self,omitempty"`
 	// Not logged; for the Umami report only.
 	Host     string `json:"-"`
 	Language string `json:"-"`
+	// Self because of an Authelia session: the answer also sets selfCookie.
+	selfAuthelia bool
 }
 
 // newEvent captures the non-body request context up front (before we respond),
@@ -108,7 +110,7 @@ type clickEvent struct {
 // returns. Cf-Connecting-IP / CF-IPCountry are set by Cloudflare and trustworthy
 // here because the cloudflare-only middleware guarantees traffic came via CF.
 func newEvent(r *http.Request, path string) *clickEvent {
-	return &clickEvent{
+	ev := &clickEvent{
 		Time:      time.Now().UTC(),
 		Path:      path,
 		ClientIP:  r.Header.Get("Cf-Connecting-IP"),
@@ -116,9 +118,10 @@ func newEvent(r *http.Request, path string) *clickEvent {
 		UserAgent: r.UserAgent(),
 		Referrer:  r.Referer(),
 		Host:      r.Host,
-		Self:      isSelf(r),
 		Language:  strings.SplitN(strings.SplitN(r.Header.Get("Accept-Language"), ",", 2)[0], ";", 2)[0],
 	}
+	ev.Self, ev.selfAuthelia = isSelf(r)
+	return ev
 }
 
 // record emits the event to stdout immediately, then persists it in the
@@ -161,40 +164,58 @@ func parseWebsites(s string) map[string]string {
 	return m
 }
 
-// isSelf: the click is the owner's own. Either the browser carries the
-// opt-out cookie (set by /_v/me on goto./qr.), or it is logged in to Authelia:
-// its session cookie (domain conrad-klaus.de) reaches every subdomain, and
-// Authelia has one user. Only the cookie's presence counts, never its value
-// (not read, not logged): a visitor who forges one only leaves their own
-// click out of the statistics.
-func isSelf(r *http.Request) bool {
-	if c, err := r.Cookie("umami_self"); err == nil && c.Value == "1" {
-		return true
+// The owner, as personal-infrastructure's umami-ingest (platform/umami.ts)
+// files their visits to the sites: the same tag and distinct ID, and the same
+// cookie, so a browser marked on one is marked on all.
+const (
+	meTag      = "me"
+	meID       = "ckl" // Authelia's only user
+	selfDomain = "conrad-klaus.de"
+	selfCookie = "umami_self=authelia; Domain=" + selfDomain + "; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax"
+)
+
+// isSelf: the click is the owner's own, and whether that is from an Authelia
+// session. Either the browser is logged in to Authelia (its session cookie,
+// domain conrad-klaus.de, reaches every subdomain; Authelia has one user), or
+// it carries umami_self with any value but "0" (set by the launcher's /_v/me,
+// by the ingest or here). Only presence counts, never a value (not logged): a
+// visitor who forges one only gets their own clicks filed as the owner's.
+func isSelf(r *http.Request) (self, authelia bool) {
+	if c, err := r.Cookie("authelia_session"); err == nil && c.Value != "" {
+		return true, true
 	}
-	c, err := r.Cookie("authelia_session")
-	return err == nil && c.Value != ""
+	c, err := r.Cookie("umami_self")
+	return err == nil && c.Value != "" && c.Value != "0", false
+}
+
+// ownDomain: host is conrad-klaus.de or below it (selfCookie applies there).
+func ownDomain(host string) bool {
+	h := strings.ToLower(strings.SplitN(host, ":", 2)[0])
+	return h == selfDomain || strings.HasSuffix(h, "."+selfDomain)
 }
 
 func reportToUmami(ev *clickEvent) {
 	website := umamiWebsites[ev.Host]
-	if umamiURL == "" || website == "" || ev.Outcome != "hit" || ev.Self {
+	if umamiURL == "" || website == "" || ev.Outcome != "hit" {
 		return
 	}
 	label := ev.Label
 	if label == "" {
 		label = "unbenannt"
 	}
-	body, _ := json.Marshal(map[string]any{
-		"type": "event",
-		"payload": map[string]any{
-			"website":  website,
-			"hostname": ev.Host,
-			"url":      "/" + label,
-			"title":    label,
-			"referrer": ev.Referrer,
-			"language": ev.Language,
-		},
-	})
+	payload := map[string]any{
+		"website":  website,
+		"hostname": ev.Host,
+		"url":      "/" + label,
+		"title":    label,
+		"referrer": ev.Referrer,
+		"language": ev.Language,
+	}
+	if ev.Self {
+		payload["tag"] = meTag
+		payload["id"] = meID
+	}
+	body, _ := json.Marshal(map[string]any{"type": "event", "payload": payload})
 	req, err := http.NewRequest(http.MethodPost, umamiURL, bytes.NewReader(body))
 	if err != nil {
 		return
@@ -241,6 +262,9 @@ func redirectHandler(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/")
 	ev := newEvent(r, path)
 	defer record(ev)
+	if ev.selfAuthelia && ownDomain(r.Host) {
+		w.Header().Add("Set-Cookie", selfCookie)
+	}
 
 	// A redirector only ever answers GETs (and HEADs). Reject everything else
 	// without touching the database.

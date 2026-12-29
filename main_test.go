@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -150,22 +151,89 @@ func TestInsertEventPersists(t *testing.T) {
 }
 
 func TestSelfCookie(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/x", nil)
-	if newEvent(r, "/x").Self {
-		t.Fatal("no cookie: not self")
+	for _, c := range []struct {
+		name, value    string
+		self, authelia bool
+	}{
+		{"", "", false, false},
+		{"umami_self", "1", true, false},
+		{"umami_self", "launcher", true, false},
+		{"umami_self", "authelia", true, false},
+		{"umami_self", "0", false, false},
+		{"umami_self", "", false, false},
+		{"authelia_session", "abc", true, true},
+		{"authelia_session", "", false, false},
+		{"other", "1", false, false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/x", nil)
+		if c.name != "" {
+			r.AddCookie(&http.Cookie{Name: c.name, Value: c.value})
+		}
+		ev := newEvent(r, "/x")
+		if ev.Self != c.self || ev.selfAuthelia != c.authelia {
+			t.Errorf("%s=%q: self %v authelia %v, want %v %v", c.name, c.value, ev.Self, ev.selfAuthelia, c.self, c.authelia)
+		}
 	}
-	r.AddCookie(&http.Cookie{Name: "umami_self", Value: "1"})
-	if !newEvent(r, "/x").Self {
-		t.Fatal("cookie umami_self=1: self")
+}
+
+func TestOwnDomain(t *testing.T) {
+	for h, want := range map[string]bool{
+		"goto.conrad-klaus.de": true, "conrad-klaus.de": true, "QR.Conrad-Klaus.de:443": true,
+		"conrad-klaus.de.evil.example": false, "xconrad-klaus.de": false, "localhost:8080": false,
+	} {
+		if ownDomain(h) != want {
+			t.Errorf("ownDomain(%q) = %v", h, !want)
+		}
 	}
-	r2 := httptest.NewRequest(http.MethodGet, "/x", nil)
-	r2.AddCookie(&http.Cookie{Name: "umami_self", Value: "0"})
-	if newEvent(r2, "/x").Self {
-		t.Fatal("cookie umami_self=0: not self")
+}
+
+// An Authelia session on a conrad-klaus.de host leaves the domain-wide
+// umami_self cookie; the cookie alone, or another host, doesn't.
+func TestAutheliaSetsSelfCookie(t *testing.T) {
+	for _, c := range []struct {
+		host, cookie, value string
+		want                bool
+	}{
+		{"goto.conrad-klaus.de", "authelia_session", "abc", true},
+		{"goto.conrad-klaus.de", "umami_self", "launcher", false},
+		{"goto.conrad-klaus.de", "", "", false},
+		{"localhost:8080", "authelia_session", "abc", false},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/"+secretPath, nil) // rejected: no database needed
+		r.Host = c.host
+		if c.cookie != "" {
+			r.AddCookie(&http.Cookie{Name: c.cookie, Value: c.value})
+		}
+		rr := httptest.NewRecorder()
+		redirectHandler(rr, r)
+		got := rr.Header().Get("Set-Cookie")
+		if (got == selfCookie) != c.want || (!c.want && got != "") {
+			t.Errorf("%s %s: Set-Cookie %q", c.host, c.cookie, got)
+		}
 	}
-	r3 := httptest.NewRequest(http.MethodGet, "/x", nil)
-	r3.AddCookie(&http.Cookie{Name: "authelia_session", Value: "abc"})
-	if !newEvent(r3, "/x").Self {
-		t.Fatal("logged in to Authelia: self")
+}
+
+// The owner's hits go to Umami with tag and distinct ID; others without.
+func TestReportTagsSelf(t *testing.T) {
+	got := make(chan map[string]any, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var d struct{ Payload map[string]any }
+		_ = json.NewDecoder(r.Body).Decode(&d)
+		got <- d.Payload
+	}))
+	defer srv.Close()
+	oldURL, oldSites := umamiURL, umamiWebsites
+	umamiURL, umamiWebsites = srv.URL, map[string]string{"goto.example": "site-id"}
+	defer func() { umamiURL, umamiWebsites = oldURL, oldSites }()
+
+	for _, self := range []bool{false, true} {
+		reportToUmami(&clickEvent{Outcome: "hit", Host: "goto.example", Label: "l", Self: self})
+		p := <-got
+		if self && (p["tag"] != meTag || p["id"] != meID) {
+			t.Errorf("self: payload %v", p)
+		}
+		if !self && (p["tag"] != nil || p["id"] != nil) {
+			t.Errorf("visitor: payload %v", p)
+		}
 	}
 }
