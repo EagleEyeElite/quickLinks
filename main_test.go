@@ -30,7 +30,7 @@ func seed(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS click_events (
 		id BIGSERIAL PRIMARY KEY, ts TIMESTAMPTZ NOT NULL, outcome VARCHAR(16) NOT NULL,
 		path TEXT, label VARCHAR(255), redirect_url TEXT, client_ip TEXT, country VARCHAR(8),
-		user_agent TEXT, referrer TEXT)`); err != nil {
+		user_agent TEXT, referrer TEXT, is_self BOOLEAN NOT NULL DEFAULT false)`); err != nil {
 		t.Fatalf("create click_events: %v", err)
 	}
 	if _, err := db.Exec(`INSERT INTO redirects (path_hash, redirect_url, label) VALUES ($1, $2, $3)
@@ -162,5 +162,10 @@ func TestSelfCookie(t *testing.T) {
 	r2.AddCookie(&http.Cookie{Name: "umami_self", Value: "0"})
 	if newEvent(r2, "/x").Self {
 		t.Fatal("cookie umami_self=0: not self")
+	}
+	r3 := httptest.NewRequest(http.MethodGet, "/x", nil)
+	r3.AddCookie(&http.Cookie{Name: "authelia_session", Value: "abc"})
+	if !newEvent(r3, "/x").Self {
+		t.Fatal("logged in to Authelia: self")
 	}
 }

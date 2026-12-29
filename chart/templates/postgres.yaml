@@ -46,7 +46,8 @@ data:
         client_ip    TEXT,
         country      VARCHAR(8),
         user_agent   TEXT,
-        referrer     TEXT
+        referrer     TEXT,
+        is_self      BOOLEAN NOT NULL DEFAULT false -- the owner's own click (opt-out cookie or Authelia login)
     );
     CREATE INDEX click_events_ts_idx ON click_events (ts);
     CREATE INDEX click_events_path_idx ON click_events (path);

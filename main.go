@@ -161,10 +161,18 @@ func parseWebsites(s string) map[string]string {
 	return m
 }
 
-// isSelf: the request carries the owner's opt-out cookie.
+// isSelf: the click is the owner's own. Either the browser carries the
+// opt-out cookie (set by /_v/me on goto./qr.), or it is logged in to Authelia:
+// its session cookie (domain conrad-klaus.de) reaches every subdomain, and
+// Authelia has one user. Only the cookie's presence counts, never its value
+// (not read, not logged): a visitor who forges one only leaves their own
+// click out of the statistics.
 func isSelf(r *http.Request) bool {
-	c, err := r.Cookie("umami_self")
-	return err == nil && c.Value == "1"
+	if c, err := r.Cookie("umami_self"); err == nil && c.Value == "1" {
+		return true
+	}
+	c, err := r.Cookie("authelia_session")
+	return err == nil && c.Value != ""
 }
 
 func reportToUmami(ev *clickEvent) {
@@ -213,11 +221,11 @@ func reportToUmami(ev *clickEvent) {
 // insertEvent persists one event. Empty strings are stored as NULL.
 func insertEvent(ev *clickEvent) error {
 	_, err := db.Exec(
-		`INSERT INTO click_events (ts, outcome, path, label, redirect_url, client_ip, country, user_agent, referrer)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		`INSERT INTO click_events (ts, outcome, path, label, redirect_url, client_ip, country, user_agent, referrer, is_self)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		ev.Time, ev.Outcome, ev.Path,
 		nullify(ev.Label), nullify(ev.RedirectURL), nullify(ev.ClientIP), nullify(ev.Country),
-		nullify(ev.UserAgent), nullify(ev.Referrer),
+		nullify(ev.UserAgent), nullify(ev.Referrer), ev.Self,
 	)
 	return err
 }

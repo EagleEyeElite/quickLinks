@@ -61,7 +61,8 @@ CREATE TABLE click_events (
     client_ip    TEXT,                   -- Cf-Connecting-IP (real client)
     country      VARCHAR(8),             -- CF-IPCountry
     user_agent   TEXT,
-    referrer     TEXT
+    referrer     TEXT,
+    is_self      BOOLEAN NOT NULL DEFAULT false -- the owner's own click (opt-out cookie or Authelia login)
 );
 CREATE INDEX click_events_ts_idx ON click_events (ts);
 CREATE INDEX click_events_path_idx ON click_events (path);
