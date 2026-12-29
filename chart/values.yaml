@@ -38,10 +38,11 @@ tolerations:
 
 app:
   # Umami visitor statistics (personal-infrastructure platform/umami.ts):
-  # the website IDs per host; unset = off.
+  # the website ID per host (goto. and qr. share one: the hostname tells
+  # them apart in the dashboard); unset = off.
   umami:
     url: http://umami.umami.svc.cluster.local:3000/api/send
-    websites: goto.conrad-klaus.de=1ad1da95-a191-475c-8203-53cece8a9265,qr.conrad-klaus.de=5b58b17c-525b-49d0-b5d4-079821f58cd3
+    websites: goto.conrad-klaus.de=1ad1da95-a191-475c-8203-53cece8a9265,qr.conrad-klaus.de=1ad1da95-a191-475c-8203-53cece8a9265
   image:
     repository: registry.k8s.gated.conrad-klaus.de/quick-links
     tag: latest
