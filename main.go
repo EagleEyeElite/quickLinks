@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -94,6 +95,9 @@ type clickEvent struct {
 	Country     string    `json:"country,omitempty"`
 	UserAgent   string    `json:"user_agent,omitempty"`
 	Referrer    string    `json:"referrer,omitempty"`
+	// Not logged; for the Umami report only.
+	Host     string `json:"-"`
+	Language string `json:"-"`
 }
 
 // newEvent captures the non-body request context up front (before we respond),
@@ -108,6 +112,8 @@ func newEvent(r *http.Request, path string) *clickEvent {
 		Country:   r.Header.Get("Cf-IPCountry"),
 		UserAgent: r.UserAgent(),
 		Referrer:  r.Referer(),
+		Host:      r.Host,
+		Language:  strings.SplitN(strings.SplitN(r.Header.Get("Accept-Language"), ",", 2)[0], ";", 2)[0],
 	}
 }
 
@@ -123,6 +129,75 @@ func record(ev *clickEvent) {
 			log.Printf("click log insert failed: %v", err)
 		}
 	}()
+	go reportToUmami(ev)
+}
+
+// Umami visitor statistics (personal-infrastructure platform/umami.ts): a
+// redirect has no page to run Umami's script, so the app reports each hit
+// itself, server-side, with the visitor's own User-Agent (Umami drops bots by
+// it) and Cloudflare's client IP and country headers (Umami's CLIENT_IP_HEADER
+// is cf-connecting-ip; it derives country and an anonymous visitor hash from
+// them and stores no IP). Off unless UMAMI_URL is set. UMAMI_WEBSITES maps
+// host to website ID: "goto.example.org=<uuid>,qr.example.org=<uuid>".
+//
+// The link's label is reported, never its path: a path can be a secret.
+var (
+	umamiURL      = os.Getenv("UMAMI_URL")
+	umamiWebsites = parseWebsites(os.Getenv("UMAMI_WEBSITES"))
+	umamiClient   = &http.Client{Timeout: 3 * time.Second}
+)
+
+func parseWebsites(s string) map[string]string {
+	m := map[string]string{}
+	for _, pair := range strings.Split(s, ",") {
+		if host, id, ok := strings.Cut(strings.TrimSpace(pair), "="); ok {
+			m[host] = id
+		}
+	}
+	return m
+}
+
+func reportToUmami(ev *clickEvent) {
+	website := umamiWebsites[ev.Host]
+	if umamiURL == "" || website == "" || ev.Outcome != "hit" {
+		return
+	}
+	label := ev.Label
+	if label == "" {
+		label = "unbenannt"
+	}
+	body, _ := json.Marshal(map[string]any{
+		"type": "event",
+		"payload": map[string]any{
+			"website":  website,
+			"hostname": ev.Host,
+			"url":      "/" + label,
+			"title":    label,
+			"referrer": ev.Referrer,
+			"language": ev.Language,
+		},
+	})
+	req, err := http.NewRequest(http.MethodPost, umamiURL, bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", ev.UserAgent)
+	if ev.ClientIP != "" {
+		req.Header.Set("Cf-Connecting-Ip", ev.ClientIP)
+	}
+	if ev.Country != "" {
+		req.Header.Set("Cf-Ipcountry", ev.Country)
+	}
+	resp, err := umamiClient.Do(req)
+	if err != nil {
+		log.Printf("umami report failed: %v", err)
+		return
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("umami report: HTTP %d", resp.StatusCode)
+	}
 }
 
 // insertEvent persists one event. Empty strings are stored as NULL.

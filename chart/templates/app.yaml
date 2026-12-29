@@ -83,6 +83,13 @@ spec:
           env:
             - name: POSTGRES_HOST
               value: db
+            {{- with .Values.app.umami }}
+            # Visitor statistics: each hit reported to Umami (main.go reportToUmami).
+            - name: UMAMI_URL
+              value: {{ .url | quote }}
+            - name: UMAMI_WEBSITES
+              value: {{ .websites | quote }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: {{ .Values.secret.name }}
