@@ -41,8 +41,9 @@ app:
     repository: registry.k8s.gated.conrad-klaus.de/quick-links
     tag: latest
     pullPolicy: Always
-  # The node's gVisor runtime (empty: runc).
-  runtimeClassName: gvisor
+  # The pod's RuntimeClass (empty: runc). No gVisor: its network stack
+  # made responses slow (2026-12-28 to 12-29); the VM is the boundary.
+  runtimeClassName: ""
   resources:
     requests: { cpu: 10m, memory: 16Mi }
     limits: { memory: 64Mi }
