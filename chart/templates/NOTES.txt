@@ -5,7 +5,7 @@ Public short-link hosts:
   - https://{{ . }}/<path>
 {{- end }}
 
-Rate limit: {{ .Values.rateLimit.average }} req/s (burst {{ .Values.rateLimit.burst }}) per client IP.
+Rate limit: {{ .Values.rateLimit.average }} req/s (burst {{ .Values.rateLimit.burst }}) per client IP (IPv6: per /64).
 {{- if .Values.pgadmin.enabled }}
 pgAdmin (Tailscale-only): https://{{ .Values.pgadmin.host }}
 {{- end }}

@@ -58,11 +58,12 @@ hosts:
 rateLimit:
   average: 10 # sustained req/s per client
   burst: 20 # bucket depth
-  # Bucket by the REAL client IP. All origin traffic arrives from Cloudflare edge
-  # IPs (enforced by cloudflare-only), so without this Traefik would rate-limit
-  # every user as one global bucket. Cf-Connecting-IP is trustworthy precisely
-  # because cloudflare-only guarantees the request came through Cloudflare.
-  sourceHeader: Cf-Connecting-IP
+  # Bucket by the REAL client: Traefik's realip plugin (personal-infrastructure
+  # traefik.ts) has already set RemoteAddr to Cloudflare's CF-Connecting-IP, so
+  # the remote address is the visitor, not a Cloudflare edge. IPv6 clients are
+  # bucketed per /64: one subscriber usually holds a whole /64 and could rotate
+  # through it to dodge a per-address limit.
+  ipv6Subnet: 64
 
 postgres:
   # 13 -> 18 on 2026-08-26. Postgres 13 went EOL in November 2025, so it stopped

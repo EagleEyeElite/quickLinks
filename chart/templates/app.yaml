@@ -106,8 +106,8 @@ spec:
 ---
 # Per-client rate limit for the public goto/qr endpoints — defense-in-depth
 # against path enumeration (secret links are already unguessable on 128-bit
-# entropy). Mirrors hanna's /i/ rateLimit. See values.yaml for the sourceHeader
-# rationale (bucket by real client IP behind Cloudflare).
+# entropy). See values.yaml for how the
+# client is identified (real client IP behind Cloudflare, IPv6 per /64).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -120,7 +120,8 @@ spec:
     burst: {{ .Values.rateLimit.burst }}
     period: 1s
     sourceCriterion:
-      requestHeaderName: {{ .Values.rateLimit.sourceHeader }}
+      ipStrategy:
+        ipv6Subnet: {{ .Values.rateLimit.ipv6Subnet }}
 ---
 # Public through Cloudflare. The cluster refuses this route without the
 # cloudflare-only filter; the rate limit runs after it, so it only ever sees
