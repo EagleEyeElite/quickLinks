@@ -229,7 +229,7 @@ func TestReportTagsSelf(t *testing.T) {
 	for _, c := range []struct {
 		self, authelia bool
 		id             any
-	}{{false, false, nil}, {true, false, meCookie}, {true, true, meAuthelia}} {
+	}{{false, false, nil}, {true, false, meID}, {true, true, meID}} {
 		reportToUmami(&clickEvent{Outcome: "hit", Host: "goto.example", Label: "l", Self: c.self, selfAuthelia: c.authelia})
 		p := <-got
 		wantTag := any(nil)

@@ -96,8 +96,7 @@ type clickEvent struct {
 	UserAgent   string    `json:"user_agent,omitempty"`
 	Referrer    string    `json:"referrer,omitempty"`
 	// The owner's own browser (isSelf): logged, and reported to Umami with
-	// tag meTag and a profile (meAuthelia or meCookie), so its dashboard
-	// filters it out.
+	// tag meTag and distinct ID meID, so its dashboard filters it out.
 	Self bool `json:"self,omitempty"`
 	// Not logged; for the Umami report only.
 	Host     string `json:"-"`
@@ -170,8 +169,7 @@ func parseWebsites(s string) map[string]string {
 // cookie, so a browser marked on one is marked on all.
 const (
 	meTag      = "me"
-	meAuthelia = "Conrad Klaus"          // an Authelia session (its only user, ckl)
-	meCookie   = "Conrad Klaus (cookie)" // only the marker an Authelia session left
+	meID       = "Conrad Klaus" // Authelia's only user (ckl), as on the sites
 	selfDomain = "conrad-klaus.de"
 	selfCookie = "umami_self=authelia; Domain=" + selfDomain + "; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax"
 )
@@ -216,10 +214,7 @@ func reportToUmami(ev *clickEvent) {
 	}
 	if ev.Self {
 		payload["tag"] = meTag
-		payload["id"] = meCookie
-		if ev.selfAuthelia {
-			payload["id"] = meAuthelia
-		}
+		payload["id"] = meID
 	}
 	body, _ := json.Marshal(map[string]any{"type": "event", "payload": payload})
 	req, err := http.NewRequest(http.MethodPost, umamiURL, bytes.NewReader(body))
