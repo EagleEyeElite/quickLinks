@@ -103,20 +103,58 @@ The app looks links up by `sha256(path)` only (uniform timing, see below). The
 plain path is stored next to the hash so the Grafana dashboard can show real
 links; a `CHECK` constraint keeps the two consistent (`db/init_db.sql`).
 
-Mint a 128-bit random link and get the SQL to register it:
+Mint a 128-bit random link and register it (`--apply` writes it to the
+database through `kubectl exec -n quicklinks deploy/db`; without it the
+script prints the SQL):
 
 ```bash
 python3 generateLinks.py add --title "Thesis QR (printed)" --host qr \
-    --to https://example.com --used-on "QR code inside printed master thesis"
+    --to https://example.com --used-on "QR code inside printed master thesis" \
+    --group "Thesis" --apply
 ```
 
-It prints the full URL and a ready-to-paste `INSERT`. `--host` (`goto`/`qr`)
-only sets which domain the dashboard shows; every link works on both. Omit
-`--to` for a *parked* link (404 until it gets a destination, scans still
-counted). `--path home` registers a short vanity link instead — guessable by
-design, so not secret.
+`--host` (`goto`/`qr`) only sets which domain the dashboard shows; every link
+works on both. Omit `--to` for a *parked* link (404 until it gets a
+destination, scans still counted). `--path home` registers a short vanity link
+instead — guessable by design, so not secret.
 
-Run the `INSERT` with:
+#### Many links at once, in groups
+
+Links can be filed in groups and subgroups, any depth, e.g. one group per
+application: `Applications/Mistral`, `Applications/Mistral/Printed`. The
+Grafana dashboard's **Group** filter then shows all links of a group (its
+subgroups included), which of them were clicked and when; links never clicked
+are listed with 0.
+
+Write one file per application (format: [`links.example.txt`](links.example.txt)):
+
+```text
+[Applications/Mistral]
+CV        | https://portfolio.conrad-klaus.de/cv | CV PDF, page 1
+Portfolio | https://portfolio.conrad-klaus.de    | cover letter
+host: qr
+QR code   |                                      | printed letter (parked)
+```
+
+and create them all in one transaction:
+
+```bash
+python3 generateLinks.py batch applications/mistral.txt --apply
+```
+
+It prints every link of the file with its URL, `+` for new ones. Re-running is
+safe: a title already in its group is kept as it is, so add lines and run it
+again. To file existing links in a group (by path):
+
+```bash
+python3 generateLinks.py move --group "Business cards" q9vpA x6W5s --apply
+```
+
+In SQL (pgAdmin), `link_group('Applications/Mistral')` returns a group's id,
+creating missing levels, and the view `link_group_tree` lists every group with
+its full name ([`db/migrations/2026-12-30_link_groups.sql`](db/migrations/2026-12-30_link_groups.sql)).
+
+The SQL by hand, if needed:
 
 ```bash
 kubectl exec -i -n quicklinks deploy/db -- sh -c \

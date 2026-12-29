@@ -1,0 +1,22 @@
+# One file per application, say. Run it with
+#   python3 generateLinks.py batch links.example.txt            (prints the SQL)
+#   python3 generateLinks.py batch links.example.txt --apply    (writes it)
+# Re-running is safe: titles already in their group are kept as they are,
+# so add lines and run it again.
+#
+# [Group/Subgroup] sets the group for the lines below it (created if missing).
+# host: goto|qr    sets the domain the links are handed out on (default goto).
+# A line:  Title | destination | used on | vanity path
+# Only the title is needed. No destination = parked (404 until it gets one,
+# clicks still counted); no path = a secret random one.
+
+[Applications/Example GmbH]
+CV                | https://portfolio.conrad-klaus.de/cv      | CV PDF, page 1 header
+Portfolio         | https://portfolio.conrad-klaus.de         | cover letter, signature
+Thesis            | https://example.com/thesis                | CV, education section
+GitHub            | https://github.com/example                | CV, sidebar
+
+[Applications/Example GmbH/Printed]
+host: qr
+QR on cover letter | https://portfolio.conrad-klaus.de        | QR code, printed cover letter
+Spare QR           |                                          | not used yet (parked)

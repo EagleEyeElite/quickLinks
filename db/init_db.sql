@@ -47,6 +47,62 @@ INSERT INTO redirects (path_hash, redirect_url, label, path) VALUES
   ('093e7d5fdbaacfa92448861b11075b3fba532a07d945b49a44919252f5e830ad', 'https://contact.example.com',            'contact', 'contact'),
   ('a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3', 'https://privacy.example.com/policy',     'privacy', 'privacy');
 
+-- Link groups and subgroups (any depth), e.g. 'Applications' > 'Mistral';
+-- redirects.group_id files a link in one. link_group('A/B') returns a group's
+-- id, creating missing levels; link_group_tree lists every group with its
+-- full name and its ancestors' ids. The app never reads any of it. Details:
+-- db/migrations/2026-12-30_link_groups.sql (same SQL).
+CREATE TABLE IF NOT EXISTS link_groups (
+    id          SERIAL PRIMARY KEY,
+    parent_id   INT REFERENCES link_groups (id) ON DELETE CASCADE,
+    name        TEXT NOT NULL CHECK (name <> '' AND name !~ '/' AND name = btrim(name)),
+    description TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS link_groups_sibling_name ON link_groups (coalesce(parent_id, 0), name);
+
+ALTER TABLE redirects ADD COLUMN IF NOT EXISTS group_id INT REFERENCES link_groups (id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS redirects_group_idx ON redirects (group_id);
+
+CREATE OR REPLACE FUNCTION link_group(group_path TEXT) RETURNS INT
+LANGUAGE plpgsql AS $$
+DECLARE
+    part TEXT;
+    cur  INT := NULL;
+    nxt  INT;
+BEGIN
+    IF group_path IS NULL OR btrim(group_path) = '' THEN
+        RETURN NULL;
+    END IF;
+    FOREACH part IN ARRAY string_to_array(group_path, '/') LOOP
+        part := btrim(part);
+        CONTINUE WHEN part = '';
+        SELECT id INTO nxt FROM link_groups WHERE coalesce(parent_id, 0) = coalesce(cur, 0) AND name = part;
+        IF nxt IS NULL THEN
+            INSERT INTO link_groups (parent_id, name) VALUES (cur, part)
+            ON CONFLICT (coalesce(parent_id, 0), name) DO NOTHING
+            RETURNING id INTO nxt;
+            IF nxt IS NULL THEN -- created at the same moment by someone else
+                SELECT id INTO nxt FROM link_groups WHERE coalesce(parent_id, 0) = coalesce(cur, 0) AND name = part;
+            END IF;
+        END IF;
+        cur := nxt;
+        nxt := NULL;
+    END LOOP;
+    RETURN cur;
+END $$;
+
+CREATE OR REPLACE VIEW link_group_tree AS
+WITH RECURSIVE t AS (
+    SELECT id, parent_id, name, name AS path, ARRAY[id] AS ids, 1 AS depth
+    FROM link_groups WHERE parent_id IS NULL
+    UNION ALL
+    SELECT g.id, g.parent_id, g.name, t.path || ' / ' || g.name, t.ids || g.id, t.depth + 1
+    FROM link_groups g JOIN t ON g.parent_id = t.id
+    WHERE t.depth < 20
+)
+SELECT id, parent_id, name, path, ids, depth FROM t;
+
 -- Access log: one row per resolve attempt. Queried for "who clicked what, when,
 -- how often" (the app also emits each event as a JSON line to stdout). The
 -- requested path is stored verbatim — this is an intentional access log. Rows
@@ -67,8 +123,8 @@ CREATE TABLE click_events (
 CREATE INDEX click_events_ts_idx ON click_events (ts);
 CREATE INDEX click_events_path_idx ON click_events (path);
 
--- Read-only role for the Grafana "Apps" dashboard: SELECT on click_events and
--- redirects (the dashboard joins redirects for description/current URL — the
+-- Read-only role for the Grafana "Apps" dashboard: SELECT on click_events,
+-- redirects and the link groups (the dashboard joins redirects for description/current URL — the
 -- dashboard shows titles, plain paths and destinations), nothing else.
 -- LOCAL DEV ONLY password. In k8s the chart creates the role from the
 -- Pulumi-owned Secret quicklinks-grafana-ro (see chart/values.yaml), never in git.
@@ -77,3 +133,4 @@ GRANT CONNECT ON DATABASE quick_links TO grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
 GRANT SELECT ON click_events TO grafana_ro;
 GRANT SELECT ON redirects TO grafana_ro;
+GRANT SELECT ON link_groups, link_group_tree TO grafana_ro;

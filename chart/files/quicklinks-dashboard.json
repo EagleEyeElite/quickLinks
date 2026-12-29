@@ -1,115 +1,694 @@
 {
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": []
+  },
   "editable": true,
   "graphTooltip": 0,
   "schemaVersion": 39,
-  "tags": ["quicklinks", "apps"],
+  "tags": [
+    "quicklinks",
+    "apps"
+  ],
   "title": "quick-links — clicks",
   "uid": "quicklinks-clicks",
-  "time": { "from": "now-24h", "to": "now" },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
   "timezone": "",
   "templating": {
     "list": [
       {
         "name": "own",
         "label": "My own clicks",
-        "description": "Your own clicks: the browser opted out on goto./qr. (/_v/me) or is logged in to Authelia.",
+        "description": "Your own clicks: logged in to Authelia, or the marker cookie a login leaves.",
         "type": "custom",
         "query": "Leave out : false,Include : true",
-        "current": { "text": "Leave out", "value": "false", "selected": true },
+        "current": {
+          "text": "Leave out",
+          "value": "false",
+          "selected": true
+        },
         "options": [
-          { "text": "Leave out", "value": "false", "selected": true },
-          { "text": "Include", "value": "true", "selected": false }
+          {
+            "text": "Leave out",
+            "value": "false",
+            "selected": true
+          },
+          {
+            "text": "Include",
+            "value": "true",
+            "selected": false
+          }
         ],
         "hide": 0
+      },
+      {
+        "name": "group",
+        "label": "Group",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "quicklinks-pg"
+        },
+        "description": "Link groups (subgroups included: picking a group shows its subgroups' links too). (no group) = links in none.",
+        "query": "SELECT '(no group)' AS __text, 0 AS __value UNION ALL (SELECT path, id FROM link_group_tree ORDER BY path)",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "-1",
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        },
+        "refresh": 1,
+        "hide": 0,
+        "sort": 0
       }
     ]
   },
   "panels": [
     {
       "type": "stat",
-      "title": "Total resolves",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT count(*) AS value FROM click_events WHERE $__timeFilter(ts) AND (NOT is_self OR ${own:raw})", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
-    },
-    {
-      "type": "stat",
       "title": "Hits",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT count(*) AS value FROM click_events WHERE outcome = 'hit' AND $__timeFilter(ts) AND (NOT is_self OR ${own:raw})", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "description": "Successful clicks in the time range.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT count(*) AS value FROM hits WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
     },
     {
       "type": "stat",
-      "title": "Misses (failed guesses)",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "orange", "value": null }] } }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT count(*) AS value FROM click_events WHERE outcome = 'miss' AND $__timeFilter(ts) AND (NOT is_self OR ${own:raw})", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Links clicked",
+      "description": "Distinct links with at least one click in the time range.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT count(DISTINCT path_hash) AS value FROM hits WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
     },
     {
       "type": "stat",
-      "title": "Unique visitors",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
-      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "purple", "value": null }] } }, "overrides": [] },
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT count(DISTINCT client_ip) AS value FROM click_events WHERE $__timeFilter(ts) AND (NOT is_self OR ${own:raw})", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Links in the selection",
+      "description": "Registered links in the chosen groups (all of them, clicked or not).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS value FROM redirects r WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (r.group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR r.group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Visitors",
+      "description": "Distinct client addresses among the clicks.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT count(DISTINCT client_ip) AS value FROM hits WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
     },
     {
       "type": "timeseries",
-      "title": "Resolves over time (by outcome)",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 4 },
-      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "fillOpacity": 40, "stacking": { "mode": "normal", "group": "A" } } }, "overrides": [] },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
-      "targets": [{ "refId": "A", "format": "time_series", "rawSql": "SELECT $__timeGroup(ts, '$__interval') AS time, outcome AS metric, count(*) AS value FROM click_events WHERE $__timeFilter(ts) AND (NOT is_self OR ${own:raw}) GROUP BY 1, outcome ORDER BY 1", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Hits over time (by group)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT $__timeGroupAlias(h.ts, '$__interval'), coalesce(t.path, '(no group)') AS metric, count(*) AS value FROM hits h LEFT JOIN link_group_tree t ON t.id = h.group_id WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (h.group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR h.group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[])) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "type": "table",
-      "title": "Top links (hits)",
-      "description": "Per link in the time range: hits, where it is used, and where it forwarded to at click time. Grouped by the link itself, so renaming a link does not split its history.",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 12 },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "options": { "showHeader": true },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT coalesce(r.label, r.path, ce.path) AS \"title\", CASE WHEN r.path IS NULL THEN NULL ELSE 'https://' || r.display_host || '/' || r.path END AS \"link\", count(*) AS hits, r.description AS \"used on\", coalesce((array_remove(array_agg(ce.redirect_url ORDER BY ce.ts DESC), NULL))[1], min(r.redirect_url)) AS \"forwarded to\" FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND $__timeFilter(ce.ts) AND (NOT ce.is_self OR ${own:raw}) GROUP BY r.path_hash, 1, 2, 4 ORDER BY hits DESC LIMIT 20", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Groups",
+      "description": "Per group (each subgroup on its own line): its links, how many of them were clicked in the time range, the clicks, the last one.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 14,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT coalesce(t.path, '(no group)') AS \"group\", count(DISTINCT r.path_hash) AS \"links\", count(DISTINCT h.path_hash) AS \"clicked\", count(h.id) AS \"hits\", max(h.ts) AS \"last hit\" FROM redirects r LEFT JOIN link_group_tree t ON t.id = r.group_id LEFT JOIN hits h ON h.path_hash = r.path_hash WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (r.group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR r.group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[])) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
     },
     {
       "type": "table",
-      "title": "All links (registry)",
-      "description": "Every registered link, ignoring the time range. title = the link's name (redirects.label); link = the full URL as handed out (display_host + path — every link also works on the other domain); forwards to = the current destination, shown as '→ <title>' when it points at another of your own links. Hashes are only used internally to join, never shown.",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 21 },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "options": { "showHeader": true },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "WITH h AS (SELECT encode(sha256(convert_to(path, 'UTF8')), 'hex') AS ph, count(*) AS n, max(ts) AS last_hit FROM click_events WHERE outcome = 'hit' AND (NOT is_self OR ${own:raw}) GROUP BY 1) SELECT coalesce(r.label, r.path, '(untitled)') AS \"title\", coalesce(CASE WHEN r.path IS NULL THEN NULL ELSE 'https://' || r.display_host || '/' || r.path END, '(path not recorded)') AS \"link\", r.description AS \"used on\", CASE WHEN t.path_hash IS NOT NULL THEN '→ ' || coalesce(t.label, t.path, 'one of your links') WHEN r.redirect_url IS NULL OR r.redirect_url = '' THEN '(parked: no destination yet)' ELSE r.redirect_url END AS \"forwards to\", coalesce(h.n, 0) AS \"hits (all time)\", h.last_hit AS \"last hit\" FROM redirects r LEFT JOIN h ON h.ph = r.path_hash LEFT JOIN redirects t ON r.redirect_url ~ '^https?://(goto|qr)\\.conrad-klaus\\.de/' AND t.path_hash = encode(sha256(convert_to(regexp_replace(r.redirect_url, '^https?://(goto|qr)\\.conrad-klaus\\.de/', ''), 'UTF8')), 'hex') ORDER BY coalesce(h.n, 0) DESC, 1", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Links (clicked or not)",
+      "description": "Every registered link in the chosen groups, with its clicks in the time range and of all time (0 = never clicked). link = the URL as handed out (every link also works on the other domain); forwards to = the current destination, '→ <title>' when it points at another of your links.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) , ever AS (SELECT encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') AS ph, count(*) AS n, min(ce.ts) AS first_hit, max(ce.ts) AS last_hit FROM click_events ce WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) GROUP BY 1), now_ AS (SELECT path_hash AS ph, count(*) AS n FROM hits GROUP BY 1) SELECT coalesce(t.path, '(no group)') AS \"group\", coalesce(r.label, r.path, '(untitled)') AS \"title\", coalesce(CASE WHEN r.path IS NULL THEN NULL ELSE 'https://' || r.display_host || '/' || r.path END, '(path not recorded)') AS \"link\", r.description AS \"used on\", CASE WHEN f.path_hash IS NOT NULL THEN '→ ' || coalesce(f.label, f.path, 'one of your links') WHEN r.redirect_url IS NULL OR r.redirect_url = '' THEN '(parked: no destination yet)' ELSE r.redirect_url END AS \"forwards to\", coalesce(now_.n, 0) AS \"hits (time range)\", coalesce(ever.n, 0) AS \"hits (all time)\", ever.first_hit AS \"first hit\", ever.last_hit AS \"last hit\", r.created_at AS \"created\" FROM redirects r LEFT JOIN link_group_tree t ON t.id = r.group_id LEFT JOIN ever ON ever.ph = r.path_hash LEFT JOIN now_ ON now_.ph = r.path_hash LEFT JOIN redirects f ON r.redirect_url ~ '^https?://(goto|qr)\\.conrad-klaus\\.de/' AND f.path_hash = encode(sha256(convert_to(regexp_replace(r.redirect_url, '^https?://(goto|qr)\\.conrad-klaus\\.de/', ''), 'UTF8')), 'hex') WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (r.group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR r.group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[])) ORDER BY 1, coalesce(now_.n, 0) DESC, coalesce(ever.n, 0) DESC, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
     },
     {
       "type": "table",
-      "title": "Possible enumeration (misses by IP)",
-      "description": "Failed lookups per client in the time range, with the paths they tried.",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 30 },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "options": { "showHeader": true },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT client_ip, country, count(*) AS misses, left(string_agg(DISTINCT path, '  ·  '), 300) AS \"tried\" FROM click_events WHERE outcome = 'miss' AND $__timeFilter(ts) AND (NOT is_self OR ${own:raw}) GROUP BY 1, 2 ORDER BY misses DESC LIMIT 20", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "title": "Hits, newest first",
+      "description": "Each successful click: which link, where it is used, where it forwarded to at click time.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "quicklinks-pg"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH hits AS (SELECT ce.*, r.path_hash, r.group_id FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE ce.outcome = 'hit' AND (NOT ce.is_self OR ${own:raw}) AND $__timeFilter(ce.ts)) SELECT h.ts AS \"time\", coalesce(t.path, '(no group)') AS \"group\", coalesce(r.label, r.path, h.path) AS \"title\", r.description AS \"used on\", h.redirect_url AS \"forwarded to\", h.country, h.referrer, h.user_agent, CASE WHEN h.is_self THEN 'yes' END AS \"mine\" FROM hits h LEFT JOIN redirects r ON r.path_hash = h.path_hash LEFT JOIN link_group_tree t ON t.id = h.group_id WHERE (-1 = ANY(ARRAY[${group:csv}]::int[]) OR (h.group_id IS NULL AND 0 = ANY(ARRAY[${group:csv}]::int[])) OR h.group_id IN (SELECT id FROM link_group_tree WHERE ids && ARRAY[${group:csv}]::int[])) ORDER BY h.ts DESC LIMIT 200"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
     },
     {
-      "type": "table",
-      "title": "Recent activity",
-      "description": "Every resolve attempt: what the visitor typed, the matching link's title and where it is used (empty on a miss), and where it forwarded to at click time.",
-      "datasource": { "type": "postgres", "uid": "quicklinks-pg" },
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 39 },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "options": { "showHeader": true },
-      "targets": [{ "refId": "A", "format": "table", "rawSql": "SELECT ce.ts AS \"time\", ce.outcome, ce.path AS \"typed\", r.label AS \"title\", r.description AS \"used on\", ce.redirect_url AS \"forwarded to\", ce.client_ip, ce.country, ce.user_agent, CASE WHEN ce.is_self THEN 'yes' END AS \"mine\" FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE $__timeFilter(ce.ts) AND (NOT ce.is_self OR ${own:raw}) ORDER BY ce.ts DESC LIMIT 100", "datasource": { "type": "postgres", "uid": "quicklinks-pg" } }]
+      "type": "row",
+      "title": "Not hits: failed guesses, scanners, all requests",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Failed guesses (misses)",
+          "description": "Paths that aren't links: mostly scanners.",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 34
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "postgres",
+                "uid": "quicklinks-pg"
+              },
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS value FROM click_events WHERE outcome = 'miss' AND $__timeFilter(ts) AND (NOT is_self OR ${own:raw})"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "orange",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value"
+          }
+        },
+        {
+          "type": "stat",
+          "title": "All requests",
+          "description": "Every request: hits, misses, rejected, errors.",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 6,
+            "y": 34
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "postgres",
+                "uid": "quicklinks-pg"
+              },
+              "format": "table",
+              "rawQuery": true,
+              "editorMode": "code",
+              "rawSql": "SELECT count(*) AS value FROM click_events WHERE $__timeFilter(ts) AND (NOT is_self OR ${own:raw})"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Resolves over time (by outcome)",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 34
+          },
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "time_series",
+              "rawSql": "SELECT $__timeGroup(ts, '$__interval') AS time, outcome AS metric, count(*) AS value FROM click_events WHERE $__timeFilter(ts) AND (NOT is_self OR ${own:raw}) GROUP BY 1, outcome ORDER BY 1",
+              "datasource": {
+                "type": "postgres",
+                "uid": "quicklinks-pg"
+              }
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "title": "Possible enumeration (misses by IP)",
+          "description": "Failed lookups per client in the time range, with the paths they tried.",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 24,
+            "x": 0,
+            "y": 42
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawSql": "SELECT client_ip, country, count(*) AS misses, left(string_agg(DISTINCT path, '  ·  '), 300) AS \"tried\" FROM click_events WHERE outcome = 'miss' AND $__timeFilter(ts) AND (NOT is_self OR ${own:raw}) GROUP BY 1, 2 ORDER BY misses DESC LIMIT 20",
+              "datasource": {
+                "type": "postgres",
+                "uid": "quicklinks-pg"
+              }
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "title": "Recent activity (all outcomes)",
+          "description": "Every resolve attempt: what the visitor typed, the matching link's title and where it is used (empty on a miss), and where it forwarded to at click time.",
+          "datasource": {
+            "type": "postgres",
+            "uid": "quicklinks-pg"
+          },
+          "gridPos": {
+            "h": 10,
+            "w": 24,
+            "x": 0,
+            "y": 51
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "format": "table",
+              "rawSql": "SELECT ce.ts AS \"time\", ce.outcome, ce.path AS \"typed\", r.label AS \"title\", r.description AS \"used on\", ce.redirect_url AS \"forwarded to\", ce.client_ip, ce.country, ce.user_agent, CASE WHEN ce.is_self THEN 'yes' END AS \"mine\" FROM click_events ce LEFT JOIN redirects r ON r.path_hash = encode(sha256(convert_to(ce.path, 'UTF8')), 'hex') WHERE $__timeFilter(ce.ts) AND (NOT ce.is_self OR ${own:raw}) ORDER BY ce.ts DESC LIMIT 100",
+              "datasource": {
+                "type": "postgres",
+                "uid": "quicklinks-pg"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
