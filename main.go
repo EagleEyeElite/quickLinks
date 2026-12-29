@@ -96,7 +96,8 @@ type clickEvent struct {
 	UserAgent   string    `json:"user_agent,omitempty"`
 	Referrer    string    `json:"referrer,omitempty"`
 	// The owner's own browser (isSelf): logged, and reported to Umami with
-	// tag meTag and distinct ID meID, so its dashboard filters it out.
+	// tag meTag and a profile (meAuthelia or meCookie), so its dashboard
+	// filters it out.
 	Self bool `json:"self,omitempty"`
 	// Not logged; for the Umami report only.
 	Host     string `json:"-"`
@@ -169,7 +170,8 @@ func parseWebsites(s string) map[string]string {
 // cookie, so a browser marked on one is marked on all.
 const (
 	meTag      = "me"
-	meID       = "ckl" // Authelia's only user
+	meAuthelia = "Conrad Klaus"          // an Authelia session (its only user, ckl)
+	meCookie   = "Conrad Klaus (cookie)" // only the marker an Authelia session left
 	selfDomain = "conrad-klaus.de"
 	selfCookie = "umami_self=authelia; Domain=" + selfDomain + "; Path=/; Max-Age=34560000; Secure; HttpOnly; SameSite=Lax"
 )
@@ -177,15 +179,16 @@ const (
 // isSelf: the click is the owner's own, and whether that is from an Authelia
 // session. Either the browser is logged in to Authelia (its session cookie,
 // domain conrad-klaus.de, reaches every subdomain; Authelia has one user), or
-// it carries umami_self with any value but "0" (set by the launcher's /_v/me,
-// by the ingest or here). Only presence counts, never a value (not logged): a
-// visitor who forges one only gets their own clicks filed as the owner's.
+// it carries the marker umami_self=authelia (selfCookie, set by the ingest or
+// here; other values, from an opt-out page until 2026-12-29, don't count).
+// Only presence counts, never a session's value (not logged): a visitor who
+// forges one only gets their own clicks filed as the owner's.
 func isSelf(r *http.Request) (self, authelia bool) {
 	if c, err := r.Cookie("authelia_session"); err == nil && c.Value != "" {
 		return true, true
 	}
 	c, err := r.Cookie("umami_self")
-	return err == nil && c.Value != "" && c.Value != "0", false
+	return err == nil && c.Value == "authelia", false
 }
 
 // ownDomain: host is conrad-klaus.de or below it (selfCookie applies there).
@@ -213,7 +216,10 @@ func reportToUmami(ev *clickEvent) {
 	}
 	if ev.Self {
 		payload["tag"] = meTag
-		payload["id"] = meID
+		payload["id"] = meCookie
+		if ev.selfAuthelia {
+			payload["id"] = meAuthelia
+		}
 	}
 	body, _ := json.Marshal(map[string]any{"type": "event", "payload": payload})
 	req, err := http.NewRequest(http.MethodPost, umamiURL, bytes.NewReader(body))

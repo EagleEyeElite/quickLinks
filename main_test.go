@@ -156,8 +156,8 @@ func TestSelfCookie(t *testing.T) {
 		self, authelia bool
 	}{
 		{"", "", false, false},
-		{"umami_self", "1", true, false},
-		{"umami_self", "launcher", true, false},
+		{"umami_self", "1", false, false},
+		{"umami_self", "launcher", false, false},
 		{"umami_self", "authelia", true, false},
 		{"umami_self", "0", false, false},
 		{"umami_self", "", false, false},
@@ -195,7 +195,7 @@ func TestAutheliaSetsSelfCookie(t *testing.T) {
 		want                bool
 	}{
 		{"goto.conrad-klaus.de", "authelia_session", "abc", true},
-		{"goto.conrad-klaus.de", "umami_self", "launcher", false},
+		{"goto.conrad-klaus.de", "umami_self", "authelia", false},
 		{"goto.conrad-klaus.de", "", "", false},
 		{"localhost:8080", "authelia_session", "abc", false},
 	} {
@@ -213,7 +213,7 @@ func TestAutheliaSetsSelfCookie(t *testing.T) {
 	}
 }
 
-// The owner's hits go to Umami with tag and distinct ID; others without.
+// The owner's hits go to Umami with tag and profile; others without.
 func TestReportTagsSelf(t *testing.T) {
 	got := make(chan map[string]any, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -226,14 +226,18 @@ func TestReportTagsSelf(t *testing.T) {
 	umamiURL, umamiWebsites = srv.URL, map[string]string{"goto.example": "site-id"}
 	defer func() { umamiURL, umamiWebsites = oldURL, oldSites }()
 
-	for _, self := range []bool{false, true} {
-		reportToUmami(&clickEvent{Outcome: "hit", Host: "goto.example", Label: "l", Self: self})
+	for _, c := range []struct {
+		self, authelia bool
+		id             any
+	}{{false, false, nil}, {true, false, meCookie}, {true, true, meAuthelia}} {
+		reportToUmami(&clickEvent{Outcome: "hit", Host: "goto.example", Label: "l", Self: c.self, selfAuthelia: c.authelia})
 		p := <-got
-		if self && (p["tag"] != meTag || p["id"] != meID) {
-			t.Errorf("self: payload %v", p)
+		wantTag := any(nil)
+		if c.self {
+			wantTag = meTag
 		}
-		if !self && (p["tag"] != nil || p["id"] != nil) {
-			t.Errorf("visitor: payload %v", p)
+		if p["tag"] != wantTag || p["id"] != c.id {
+			t.Errorf("self %v authelia %v: payload %v", c.self, c.authelia, p)
 		}
 	}
 }
