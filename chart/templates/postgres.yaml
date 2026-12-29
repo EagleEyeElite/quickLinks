@@ -126,6 +126,18 @@ spec:
               drop: ["ALL"]
           ports:
             - containerPort: 5432
+          # Health (required by the cluster's require-health-checks policy,
+          # personal-infrastructure): ready = takes connections; liveness
+          # generous (3 min), a busy database must not be restarted mid-write.
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER"'] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: { command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER"'] }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
           envFrom:
             - secretRef:
                 name: {{ .Values.secret.name }}
