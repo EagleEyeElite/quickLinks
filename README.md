@@ -103,7 +103,8 @@ The app looks links up by `sha256(path)` only (uniform timing, see below). The
 plain path is stored next to the hash so the Grafana dashboard can show real
 links; a `CHECK` constraint keeps the two consistent (`db/init_db.sql`).
 
-Mint a 128-bit random link and register it (`--apply` writes it to the
+Mint a random link (22 characters, about 129 bits: letters and digits without
+the look-alikes 0 O I l, no `-` or `_`) and register it (`--apply` writes it to the
 database through `kubectl exec -n quicklinks deploy/db`; without it the
 script prints the SQL):
 
@@ -165,7 +166,7 @@ kubectl exec -i -n quicklinks deploy/db -- sh -c \
 
 - **Unguessability, not secrecy of existence.** A redirector must answer
   "does this resolve?" (303 vs 404), so existence can't be hidden — instead
-  paths are 128-bit random, making enumeration infeasible.
+  paths are random (about 129 bits), making enumeration infeasible.
 - **Uniform lookups.** Every request hashes the path and does one exact-match
   lookup on a fixed-length key, so hit/miss timing is indistinguishable.
 - **Not leak-proof, on purpose.** Paths and destinations are stored in plain

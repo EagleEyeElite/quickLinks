@@ -25,7 +25,9 @@ Applications; missing levels are created (db function link_group(),
 db/migrations/2026-12-30_link_groups.sql).
 
 Paths: the default is a cryptographically secure, unguessable path
-(generate_secure_path, 128 bits from `secrets`, 22 URL-safe chars). --path
+(generate_secure_path: 22 chars from `secrets`, about 129 bits). Only letters
+and digits, without the look-alikes 0 O I l (the Base58 alphabet) and without
+- or _, so a link can be read out or typed without doubt. --path
 (or a fourth field in a batch line) registers a short vanity link instead:
 guessable by design, so not secret. generate_unique_link() is the old short
 generator (the `random` module, NOT secure): vanity use only.
@@ -60,9 +62,14 @@ def generate_unique_link(base_url=BASE_URL, length=8):
     return f"{base_url}/{random_string}"
 
 
-def generate_secure_path(nbytes=16):
-    # 16 bytes = 128 bits of CSPRNG entropy, base64url-encoded to 22 chars.
-    return secrets.token_urlsafe(nbytes)
+# Base58: digits and letters without 0 O I l, which are easy to mix up.
+SECURE_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def generate_secure_path(length=22):
+    # 22 chars from a 58-letter alphabet = 22 * log2(58) = 128.9 bits of CSPRNG
+    # entropy (secrets.choice), as much as the former 128-bit base64url paths.
+    return "".join(secrets.choice(SECURE_ALPHABET) for _ in range(length))
 
 
 def quote(s):
